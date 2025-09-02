@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chuyển Văn bản thành Giọng nói (Design by Chiến Phạm) </title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <div class="bg-white rounded-xl shadow-lg p-8 w-full max-w-2xl mx-auto border border-gray-200">
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-6">Chuyển văn bản thành giọng nói (Design by Chiến Phạm) </h1>
+        <p class="text-center text-sm text-gray-500 mb-6">Nhập văn bản và chọn giọng đọc bạn muốn.</p>
+
+        <!-- Input Text Area -->
+        <textarea id="textInput" rows="6" class="w-full p-4 text-lg border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors" placeholder="Nhập văn bản của bạn tại đây..."></textarea>
+        
+        <!-- Options -->
+        <div class="mt-6 space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <!-- Language Selection -->
+                <div>
+                    <label for="languageSelect" class="block text-sm font-medium text-gray-700 mb-1">Ngôn ngữ</label>
+                    <select id="languageSelect" class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="vi-VN">Tiếng Việt</option>
+                        <option value="en-US">Tiếng Anh</option>
+                    </select>
+                </div>
+                
+                <!-- Voice Gender Selection -->
+                <div>
+                    <label for="genderSelect" class="block text-sm font-medium text-gray-700 mb-1">Giới tính</label>
+                    <select id="genderSelect" class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="male">Nam</option>
+                        <option value="female">Nữ</option>
+                    </select>
+                </div>
+                
+                <!-- Age Selection -->
+                <div>
+                    <label for="ageSelect" class="block text-sm font-medium text-gray-700 mb-1">Độ tuổi</label>
+                    <select id="ageSelect" class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="young_adult">Thanh niên</option>
+                        <option value="child">Trẻ em</option>
+                        <option value="teenager">Thiếu niên</option>
+                        <option value="middle_aged">Trung niên</option>
+                        <option value="elderly">Người già</option>
+                    </select>
+                </div>
+
+                <!-- Region Selection (Placeholder) -->
+                <div>
+                    <label for="regionSelect" class="block text-sm font-medium text-gray-700 mb-1">Vùng miền (Lưu ý)</label>
+                    <select id="regionSelect" class="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="north">Bắc</option>
+                        <option value="central">Trung</option>
+                        <option value="south">Nam</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Notes on API Limitations -->
+            <div class="text-sm text-gray-500 mt-4 text-center">
+                <p><strong>Lưu ý:</strong> API hiện tại chưa hỗ trợ giọng đọc theo vùng miền cụ thể.</p>
+                <p>Tuy nhiên, bạn có thể thêm các mô tả như **"hãy nói bằng giọng miền Bắc"** vào đầu văn bản để cải thiện kết quả.</p>
+            </div>
+        </div>
+
+        <!-- Action Buttons and Audio Player -->
+        <div class="mt-8 flex flex-col items-center">
+            <button id="speakBtn" class="bg-blue-600 text-white font-bold py-3 px-8 rounded-full shadow-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all">
+                Phát âm
+            </button>
+            <div id="loadingIndicator" class="hidden mt-4 text-blue-600">Đang tạo âm thanh...</div>
+            <audio id="audioPlayer" controls class="hidden mt-6 w-full"></audio>
+        </div>
+    </div>
+
+    <script>
+        // Helper function to convert base64 to an ArrayBuffer
+        function base64ToArrayBuffer(base64) {
+            const binaryString = window.atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        // Helper function to convert PCM audio data to a WAV file Blob
+        function pcmToWav(pcmData, sampleRate = 16000) {
+            const pcm16 = new Int16Array(pcmData);
+            const buffer = new ArrayBuffer(44 + pcm16.length * 2);
+            const view = new DataView(buffer);
+            let offset = 0;
+
+            function writeString(str) {
+                for (let i = 0; i < str.length; i++) {
+                    view.setUint8(offset++, str.charCodeAt(i));
+                }
+            }
+
+            function writeUint32(val) {
+                view.setUint32(offset, val, true);
+                offset += 4;
+            }
+
+            function writeUint16(val) {
+                view.setUint16(offset, val, true);
+                offset += 2;
+            }
+
+            writeString("RIFF"); // RIFF header
+            writeUint32(36 + pcm16.length * 2); // file size
+            writeString("WAVE"); // WAVE header
+            writeString("fmt "); // fmt sub-chunk
+            writeUint32(16); // fmt chunk size
+            writeUint16(1); // audio format (1 = PCM)
+            writeUint16(1); // num channels
+            writeUint32(sampleRate); // sample rate
+            writeUint32(sampleRate * 2); // byte rate
+            writeUint16(2); // block align
+            writeUint16(16); // bits per sample
+            writeString("data"); // data sub-chunk
+            writeUint32(pcm16.length * 2); // data chunk size
+
+            for (let i = 0; i < pcm16.length; i++) {
+                view.setInt16(offset, pcm16[i], true);
+                offset += 2;
+            }
+
+            return new Blob([view], { type: "audio/wav" });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const textInput = document.getElementById('textInput');
+            const languageSelect = document.getElementById('languageSelect');
+            const genderSelect = document.getElementById('genderSelect');
+            const ageSelect = document.getElementById('ageSelect');
+            const regionSelect = document.getElementById('regionSelect');
+            const speakBtn = document.getElementById('speakBtn');
+            const loadingIndicator = document.getElementById('loadingIndicator');
+            const audioPlayer = document.getElementById('audioPlayer');
+
+            speakBtn.addEventListener('click', async () => {
+                const text = textInput.value.trim();
+                if (!text) {
+                    alert('Vui lòng nhập văn bản để chuyển đổi.');
+                    return;
+                }
+
+                speakBtn.disabled = true;
+                loadingIndicator.classList.remove('hidden');
+                audioPlayer.classList.add('hidden');
+
+                const language = languageSelect.value;
+                const gender = genderSelect.value;
+                const age = ageSelect.value;
+                const region = regionSelect.value;
+                
+                // Mặc định giọng đọc nếu không có kết nối với API
+                let voiceName = 'Kore'; // Giọng nam
+                if (gender === 'female') {
+                    voiceName = 'Leda'; // Giọng nữ
+                }
+
+                // Tùy chỉnh giọng đọc dựa trên độ tuổi (áp dụng cho tiếng Anh)
+                if (language === 'en-US') {
+                    if (gender === 'male') {
+                        if (age === 'child') voiceName = 'Puck'; // Lựa chọn giọng trẻ trung
+                        if (age === 'teenager') voiceName = 'Zephyr'; // Lựa chọn giọng tươi sáng
+                        if (age === 'middle_aged') voiceName = 'Kore'; // Lựa chọn giọng chắc chắn
+                        if (age === 'elderly') voiceName = 'Gacrux'; // Lựa chọn giọng trưởng thành
+                    } else if (gender === 'female') {
+                        if (age === 'child') voiceName = 'Leda'; // Lựa chọn giọng trẻ trung
+                        if (age === 'teenager') voiceName = 'Autonoe'; // Lựa chọn giọng tươi sáng
+                        if (age === 'middle_aged') voiceName = 'Despina'; // Lựa chọn giọng nhẹ nhàng
+                        if (age === 'elderly') voiceName = 'Vindemiatrix'; // Lựa chọn giọng trưởng thành
+                    }
+                }
+
+                // Tùy chỉnh giọng đọc dựa trên độ tuổi (áp dụng cho tiếng Việt)
+                if (language === 'vi-VN') {
+                     if (gender === 'male') {
+                        if (age === 'child') voiceName = 'Fenrir'; 
+                        if (age === 'teenager') voiceName = 'Orus';
+                        if (age === 'middle_aged') voiceName = 'Kore';
+                        if (age === 'elderly') voiceName = 'Zubenelgenubi'; 
+                    } else if (gender === 'female') {
+                        if (age === 'child') voiceName = 'Leda'; 
+                        if (age === 'teenager') voiceName = 'Autonoe';
+                        if (age === 'middle_aged') voiceName = 'Despina';
+                        if (age === 'elderly') voiceName = 'Vindemiatrix';
+                    }
+                }
+
+                const speechConfig = {
+                    voiceConfig: {
+                        prebuiltVoiceConfig: { voiceName: voiceName }
+                    }
+                };
+
+                // Payload for the API request
+                const payload = {
+                    contents: [{
+                        parts: [{
+                            text: text
+                        }]
+                    }],
+                    generationConfig: {
+                        responseModalities: ["AUDIO"],
+                        speechConfig: speechConfig
+                    },
+                    model: "gemini-2.5-flash-preview-tts"
+                };
+
+                const apiKey = ""; // Leave this empty, Canvas will provide it
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`Lỗi API: ${response.status} ${response.statusText}`);
+                    }
+
+                    const result = await response.json();
+                    const part = result?.candidates?.[0]?.content?.parts?.[0];
+                    const audioData = part?.inlineData?.data;
+                    const mimeType = part?.inlineData?.mimeType;
+
+                    if (audioData && mimeType && mimeType.startsWith("audio/")) {
+                        const sampleRate = parseInt(mimeType.match(/rate=(\d+)/)[1], 10);
+                        const pcmData = base64ToArrayBuffer(audioData);
+                        const wavBlob = pcmToWav(pcmData, sampleRate);
+                        const audioUrl = URL.createObjectURL(wavBlob);
+
+                        audioPlayer.src = audioUrl;
+                        audioPlayer.classList.remove('hidden');
+                        audioPlayer.play();
+                    } else {
+                        throw new Error('Không nhận được dữ liệu âm thanh hợp lệ.');
+                    }
+
+                } catch (error) {
+                    console.error("Lỗi khi tạo âm thanh:", error);
+                    alert("Lỗi khi tạo âm thanh. Vui lòng thử lại.");
+                } finally {
+                    loadingIndicator.classList.add('hidden');
+                    speakBtn.disabled = false;
+                }
+            });
+        });
+    </script>
+
+</body>
+</html>
